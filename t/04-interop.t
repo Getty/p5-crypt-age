@@ -2,6 +2,7 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Spec;
 use File::Temp qw(tempfile tempdir);
 use Crypt::Age;
 use Crypt::Age::Header;
@@ -9,14 +10,24 @@ use Crypt::Age::Primitives;
 use Crypt::Age::Stanza;
 use Crypt::Age::Stanza::X25519;
 
+# Look a CLI up on PATH here rather than asking `which`: what `which` prints
+# when it finds nothing differs by system, and Solaris' prints "no age in
+# /usr/bin ..." on STDOUT, which this test used to run as the binary. Only an
+# executable regular file counts as found.
+sub find_cli {
+    my ($name) = @_;
+    for my $dir (File::Spec->path) {
+        my $path = File::Spec->catfile($dir, $name);
+        return $path if -f $path && -x _;
+    }
+    return '';
+}
+
 # Check which CLIs are available. Every one found gets the full interop
 # block run against it -- a machine with both age and rage installed must
 # exercise both, not silently run only the first.
-my $age_bin = `which age 2>/dev/null`;
-chomp $age_bin;
-
-my $rage_bin = `which rage 2>/dev/null`;
-chomp $rage_bin;
+my $age_bin  = find_cli('age');
+my $rage_bin = find_cli('rage');
 
 my @clis;
 push @clis, { name => 'age',  bin => $age_bin }  if $age_bin;
