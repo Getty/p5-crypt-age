@@ -7,6 +7,10 @@ Revision history for Crypt-Age
     warning on perl 5.16 to 5.20.
   - The skill perl-crypt-age ships in .claude/skills/ for projects that call
     Crypt::Age: install it with skilletor as perl-crypt-age@p5-crypt-age.
+  - Payloads longer than 64 KiB are encrypted and decrypted correctly on
+    perls with 32-bit integers older than 5.24: every chunk after the first
+    used a wrong nonce, so age could not read such files and files from age
+    failed to decrypt.
 
 0.005     2026-10-01 16:25:03Z
   - Reading a header no longer overwrites the caller's $_. The header parser

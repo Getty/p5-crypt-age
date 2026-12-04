@@ -78,7 +78,11 @@ use Crypt::Age::Primitives;
         [1,          0, '000000000000000000000100', 'counter 1, not final'],
         [1,          1, '000000000000000000000101', 'counter 1, final'],
         [255,        0, '00000000000000000000ff00', 'counter 255, not final'],
+        # Across the 32-bit word boundary: a perl with 32-bit integers holds
+        # 2**32 and up as a float, and that is where its >> and & failed.
+        [2**32 - 1,  0, '00000000000000ffffffff00', 'counter 2**32-1, not final'],
         [2**32,      0, '000000000000010000000000', 'counter 2**32, not final'],
+        [2**32 + 1,  1, '000000000000010000000101', 'counter 2**32+1, final'],
     );
 
     for my $case (@cases) {

@@ -521,11 +521,19 @@ sub _open_chunk {
 sub _make_nonce {
     my ($class, $counter, $is_final) = @_;
 
-    # 11 bytes counter (big-endian) + 1 byte final flag
-    my $nonce = "\x00" x 3;  # First 3 bytes zero
-    $nonce .= pack('N', ($counter >> 32) & 0xFFFFFFFF);  # Next 4 bytes
-    $nonce .= pack('N', $counter & 0xFFFFFFFF);          # Next 4 bytes
-    $nonce .= pack('C', $is_final ? 1 : 0);              # Last byte: final flag
+    # 11 bytes counter (big-endian) + 1 byte final flag. The counter is cut
+    # into its two 32-bit words by arithmetic, not by >> and &: on a perl
+    # with 32-bit integers those operators get it wrong. Before 5.24 a shift
+    # by 32 was left to the C compiler, and on x86 it returned the counter
+    # itself, giving every chunk after the first a bad nonce; and 2**32, a
+    # float there, is clamped to 0xFFFFFFFF by both operators.
+    my $low  = $counter % 4294967296;
+    my $high = ($counter - $low) / 4294967296;
+
+    my $nonce = "\x00" x 3;                    # First 3 bytes zero
+    $nonce .= pack('N', $high);                # Next 4 bytes
+    $nonce .= pack('N', $low);                 # Next 4 bytes
+    $nonce .= pack('C', $is_final ? 1 : 0);    # Last byte: final flag
 
     return $nonce;
 }
