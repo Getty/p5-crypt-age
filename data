@@ -1,0 +1,54 @@
+---
+claimed_at: 2026-12-04T09:48:29Z
+claimed_by: ct-1204
+class: standard
+completed: 2026-12-04T09:48:29Z
+created: 2026-12-04T09:02:28Z
+id: 53
+priority: high
+started: 2026-12-04T09:48:29Z
+status: done
+tags:
+- cpantesters
+- tests
+title: '0.005 CPAN Testers: the FAIL reports of Crypt-Age 0.005'
+updated: 2026-12-04T09:48:29Z
+---
+
+Crypt-Age 0.005 on CPAN Testers (2026-12-04): 46 FAIL, 242 PASS. The causes below are grouped by the first failing file and its first message; they are leads, not findings.
+
+Groups (count, first failing file :: first message; perl/OS):
+ 26x t/04-interop.t :: at t/04-interop.t line 72.
+     5.24.0/solaris, 5.30.1/solaris(2), 5.30.2/solaris(2), 5.30.3/solaris(2), 5.32.0/solaris, 5.32.1/solaris(2), 5.34.0/solaris(2), 5.34.1/solaris(2), 5.34.3/solaris(2), 5.36.3/solaris(2), 5.38.0/solaris(2), 5.38.2/solaris(2), 5.38.3/solaris, 5.45.4/solaris, 5.45.5/solaris, 5.45.6/solaris
+  8x t/02-encrypt-decrypt.t :: Ambiguous use of -TAG_SIZE resolved as -&TAG_SIZE() at …/Crypt/Age/Primitives.pm line N.
+     5.10.0/linux, 5.10.1/MSWin32, 5.10.1/linux(2), 5.12.3/MSWin32, 5.12.5/linux(3)
+  6x t/03-header.t :: Ambiguous use of -TAG_SIZE resolved as -&TAG_SIZE() at …/Crypt/Age/Primitives.pm line N.
+     5.14.4/MSWin32, 5.14.4/freebsd, 5.14.4/linux, 5.16.3/MSWin32, 5.16.3/freebsd, 5.16.3/linux
+  4x t/05-primitives.t :: at t/05-primitives.t line 88.
+     5.32.1/linux(3), 5.44.0/linux
+  2x t/00-load.t :: Ambiguous use of -TAG_SIZE resolved as -&TAG_SIZE() at …/Crypt/Age/Primitives.pm line N.
+     5.8.9/MSWin32, 5.8.9/linux
+
+Coordinator's reading: Solaris: t/04-interop.t line 72 (26x). t/05-primitives.t line 88 on linux 5.32/5.44. TAG_SIZE and perl 5.8 are handled on main (k51, k52): confirm.
+
+Done: every cause either fixed here (test red before, green after) or shown to be fixed on main already (name the commit) or a genuine platform limit (skip with reason, only there). Full suite green.
+
+2026-12-04 09:13 WIP analysis (46 FAIL reports read, grouped by perl/ivsize/failing files):
+1) 26x Solaris (5.24..5.45, ivsize 8): t/04-interop.t finds 'age' through `which age 2>/dev/null`; Solaris which prints 'no age in /usr/bin ...' on STDOUT, the test takes that as a binary path, runs it, exit 127. Test bug, fix in the test (pure-Perl PATH lookup), no lib change.
+2) 4x ivsize=4 (i686 5.32.1 plain/ld/quadmath, armv6l 5.44): _make_nonce builds the high counter word with $counter >> 32. With a 32-bit IV, 2**32 is an NV clamped to UV_MAX -> nonce 00000000ffffffff instead of 0000000100000000. On 32-bit perls before 5.24 a shift by 32 is undefined in C and x86 masks it, so counter>>32 == counter: every chunk after the first gets a wrong nonce (MSWin32 5.14/5.16 reports: counter 1 -> 0000000100000001, t/07-testkit multi-chunk vectors fail). That reaches 32-bit 5.18..5.22, above the floor. lib bug in Primitives::_make_nonce.
+3) 16x perl 5.8.9..5.16.3 (TAG_SIZE warning, in-memory open failures, t/03 line 858): exactly the causes measured in k52; fixed on main by 4f6bf24 (requires perl 5.018, -(TAG_SIZE), t/09-no-compile-warnings.t) -> NA from now on.
+
+2026-12-04 09:29 WIP cause 1 (Solaris): t/04-interop.t now looks age/rage up on PATH in Perl (File::Spec->path, executable regular file only) instead of `which`. Red before: a fake which printing 'no age in /usr/bin ...' on STDOUT reproduces the report exactly (exit 127 at line 72, 3/3 failed, no plan). Green after: same fake which -> skip_all without a binary; fake which first plus age 1.2.1 and rage 0.12.1 on PATH -> 128 interop tests pass. Test-only, no Changes entry.
+WIP cause 2 (32-bit IV): _make_nonce now splits the counter with % and / instead of >> and &; t/05-primitives.t gains 2**32-1 and 2**32+1. Official perl i386 images are use64bitint (ivsize 8) and cannot show it; trying Debian bookworm i386 system perl for a real ivsize=4 red/green run.
+
+2026-12-04 09:43 Cause 2 proof: Alpine 3.20 i386 (perl 5.38.5, ivsize 4, CryptX 0.088 from apk) — old lib red with exactly the report's value (counter 2**32 -> 00000000000000ffffffff00; 2**32+1 also red), new lib green, full suite there 808 green. Official perl and Debian bookworm i386 images are built use64bitint (ivsize 8) and pass with the old code, so they prove nothing here. Pre-5.24 32-bit (counter 1 wrong) is shown by the MSWin32 5.14.4/5.16.3 reports; no pre-5.24 i386 image exists.
+Cause 3 confirmed fixed on main: the 16 reports on 5.8.9..5.16.3 fail with the TAG_SIZE warning, the in-memory-open failures (5.10/5.12), t/03 line 858 (5.14/5.16), compile errors (5.8.9) and Can't locate IO/Uncompress/Inflate.pm (5.8.9, core from 5.10 on) — all below the floor measured in k52. Commits 4cff3ee (k51) and 4f6bf24 (k52: requires perl 5.018, -(TAG_SIZE), t/09-no-compile-warnings.t) make them NA. No change here.
+Host full suite with both fixes: prove -lr t/ 936 tests green; t/04-interop.t ran against age 1.2.1 and rage 0.12.1.
+
+2026-12-04 09:46 Also found: skill crypt-age-proof says t/04-interop.t runs 120 tests (60 per CLI); it now runs 128 (64 per CLI) with age and rage. Tests load core modules the cpanfile does not list (IO::Uncompress::Inflate, Digest::SHA, File::Temp, File::Spec) — all core long before the 5.018 floor, so no smoker can miss them now. Neither changed here.
+
+2026-12-04 09:46 Done on branch ct-1204 (from local main 122fe3a), two commits:
+- 629e8ec Find the age CLIs without which in the interop test (k53) — cause 1, Solaris 26x, test-only. Red before with a Solaris-style which (exit 127 at line 72), green after (skip_all without binary; 128 interop tests with age 1.2.1 + rage 0.12.1).
+- a1da1c2 Build the chunk nonce without 64-bit shifts for 32-bit perls (k53) — cause 2, ivsize=4 4x, lib fix + Changes entry. Red before / green after on Alpine i386 perl 5.38.5 ivsize 4 (report's exact value), full suite there 808 green.
+- Cause 3 (perl 5.8.9..5.16.3, 16x): already fixed on main by 4cff3ee (k51) and 4f6bf24 (k52); dzil build META runtime requires perl 5.018 -> NA.
+Host: prove -lr t/ 936 tests, all pass; t/04-interop.t ran against age 1.2.1 and rage 0.12.1; t/07-testkit.t 68 pass / 75 skipped (armor 33, scrypt/hybrid 42). dzil build clean (0.006). Nothing pushed.
