@@ -1,6 +1,8 @@
 Revision history for Crypt-Age
 
 {{$NEXT}}
+  - The test suite passes on Windows: the compile-warning check no longer
+    hands single-quoted code to cmd.exe.
   - The distribution declares perl 5.018 as its minimum, the oldest perl
     its test suite passes on.
   - Crypt::Age::Primitives loads without the "Ambiguous use of -TAG_SIZE"

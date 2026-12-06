@@ -8,6 +8,8 @@ use warnings;
 use Test::More;
 use File::Find ();
 use File::Spec ();
+use File::Temp ();
+use IPC::Open3 ();
 
 my @modules;
 File::Find::find(
@@ -28,13 +30,31 @@ ok(scalar(@modules) >= 6, 'found the modules under lib/') or diag("@modules");
 
 my @inc = map { "-I$_" } grep { !ref } @INC;
 
-for my $module (@modules) {
+# The child perl runs without a shell: cmd.exe does not know ' as a quote, so
+# the code lives in a script file and every argument is its own list element.
+# Compile errors and warnings both go to the child's STDOUT, which we capture.
+my $dir    = File::Temp::tempdir(CLEANUP => 1);
+my $script = File::Spec->catfile($dir, 'load.pl');
+open my $fh, '>', $script or die "Cannot write $script: $!";
+print $fh <<'CODE';
+BEGIN {
+    open STDERR, '>&', \*STDOUT or die "Cannot dup STDOUT: $!";
     # Any warning raised while the module compiles ends the child with
     # status 3 and shows up in its output.
-    my $code = 'BEGIN { $SIG{__WARN__} = sub { print STDERR "WARNING: @_"; exit 3 } } '
-        . "require $module; print qq{loaded\\n}";
-    my $out = qx{"$^X" -w @inc -e '$code' 2>&1};
+    $SIG{__WARN__} = sub { print "WARNING: @_"; exit 3 };
+}
+my $module = shift;
+eval "require $module; 1" or do { print $@; exit 2 };
+print "loaded\n";
+CODE
+close $fh or die "Cannot close $script: $!";
+
+for my $module (@modules) {
+    my $pid = IPC::Open3::open3(my $in, my $child, undef, $^X, '-w', @inc, $script, $module);
+    my $out = do { local $/; <$child> };
+    waitpid($pid, 0);
     my $status = $? >> 8;
+    $out =~ s/\r\n/\n/g;
     is($out, "loaded\n", "$module compiles without any warning")
         or diag("exit status $status");
 }
