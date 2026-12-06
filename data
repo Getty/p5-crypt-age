@@ -1,0 +1,25 @@
+---
+class: standard
+completed: 2026-12-06T04:29:50Z
+created: 2026-12-06T04:13:19Z
+id: 54
+priority: high
+started: 2026-12-06T04:29:50Z
+status: done
+tags:
+- windows
+- tests
+title: 'Windows: t/09-no-compile-warnings.t quotes its -e code with '' which cmd.exe
+  does not understand'
+updated: 2026-12-06T04:29:50Z
+---
+
+Pre-release smoke on Windows (Strawberry 5.42.3, machoke, 2026-12-06). The full log is kept by the hub; the brief names it.
+
+t/09-no-compile-warnings.t fails for every module (6 of 7, perl 5.42 and 5.18): "Can't find string terminator \"'\" anywhere before EOF at -e line 1." The test runs perl -e '...' through the shell; cmd.exe does not treat ' as a quote.
+
+Steps: run the child perl without a shell (list-form, $^X, code as one argv element, or a small script file), capture its output in Perl.
+
+Proof: Linux suite green; the hub reruns Windows.
+
+Ursache: qx mit einfachen Quotes geht durch cmd.exe, das ' nicht als Quote kennt. Fix 588f61b: Code in Skriptdatei, Kind per IPC::Open3 als Liste mit $^X, STDERR im Kind auf STDOUT gedupt, CRLF normalisiert. Linux: prove -lr t/ 10 Dateien, 936 Tests gruen (age/rage im PATH). Test war auf Linux vorher nicht rot (Fehler nur unter cmd.exe); Fehlerfaehigkeit belegt: eingeschleuste Compile-Warnung in lib-Kopie => Test FAIL. Windows-Gegenlauf macht der Hub.
